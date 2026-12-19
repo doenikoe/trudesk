@@ -14,20 +14,21 @@ This document defines the architecture, conventions, branch strategy, and strict
 
 ---
 
-## 2. Target Tech Stack (Mandatory)
+## 2. Target Tech Stack (Final & Mandatory)
 
 | Layer | Technology | Constraint |
 | :--- | :--- | :--- |
-| **Backend & HTTP** | Go (`chi` or `Fiber`) | Single binary, structured logging via `log/slog`. |
-| **Frontend UI** | Go `templ` + HTMX + Alpine.js + Tailwind CSS | Embed compiled static assets via `embed.FS`. **No separate Node.js runtime or SPA build in production.** |
-| **Database** | PostgreSQL (`pgx` + `sqlc`) | Use `goose` or `golang-migrate` for migrations. **No MongoDB.** |
+| **Backend & HTTP** | Go + **`chi`** (`go-chi/chi/v5`) | Single binary, 100% `net/http` compatible, structured logging via `log/slog`. |
+| **Frontend UI** | Go **`templ`** + HTMX + Alpine.js + **Tailwind CSS (Standalone CLI)** | Build minified CSS with Tailwind Standalone CLI (no `package.json`/`npm`/`node_modules`); commit `internal/web/assets/app.css` and embed all static assets via `embed.FS`. **No Node.js runtime or SPA build in production.** |
+| **Database** | PostgreSQL (`pgx` + `sqlc`) | Use **`goose`** (embedded SQL migrations) for `up`/`down`. **No MongoDB.** |
 | **Full-Text Search** | PostgreSQL FTS (`tsvector` + `pg_trgm` GIN) | **No Elasticsearch.** Maintain full-text + multi-criteria search parity. |
-| **Real-Time** | SSE (Server-Sent Events) / native WebSocket | **No Socket.IO.** |
+| **Real-Time** | **SSE (Server-Sent Events)** | Server → client updates via SSE (`EventSource` / `hx-ext="sse"`); client → server actions via standard HTMX `POST`. **No Socket.IO or WebSocket.** |
 | **Authentication** | Hybrid: Local Auth (default) + optional Generic OIDC (`coreos/go-oidc/v3`) & LDAP (`go-ldap/ldap/v3`) | Zero vendor lock-in; toggleable via `.env`. RBAC strictly in PostgreSQL. |
-| **PDF Export** | Go `maroto` or `gofpdf` | **No headless Chromium / Puppeteer.** |
+| **Password Hashing** | **`argon2id`** | Conservative VPS-friendly parameters (e.g., 32–64 MiB memory). |
+| **PDF Export** | **`maroto` v2** | Grid-based PDF reports for dashboard exports. **No headless Chromium / Puppeteer.** |
 | **Background Tasks** | In-process Go ticker/scheduler wired to `context.Context` | **No Redis / Celery / external cron container.** |
 | **i18n** | Embedded JSON/TOML catalog (`locales/en.json`) | English (`en`) enabled for MVP; architecture ready for future locales. |
-| **Deployment** | Multi-stage `Dockerfile` + `docker-compose.yml` | App container + `postgres:16-alpine` only. |
+| **Deployment** | Multi-stage `Dockerfile` + `docker-compose.yml` | Builder stage uses Tailwind Standalone CLI + `templ generate` + `go build`; runtime runs app binary + `postgres:16-alpine` only. |
 
 ---
 
@@ -39,15 +40,17 @@ internal/
   auth/               # AuthProvider interface (local, oidc, ldap), sessions, CSRF, rate limit
   ticket/             # Core ticketing, comments, notes, history, templates, attachments
   chat/               # Direct Messages / Live Chat (conversations, messages)
-  db/                 # Migrations, sqlc queries & generated code, seeders
+  db/                 # goose migrations, sqlc queries & generated code, seeders
   i18n/               # Locale resolution middleware & translation helpers
   notify/             # Outbound SMTP dispatcher & inbound IMAP poller
-  realtime/           # SSE/WebSocket hub scoped by user & RBAC
-  report/             # Dashboard aggregations & PDF export
+  realtime/           # SSE hub scoped by user & RBAC
+  report/             # Dashboard aggregations & maroto v2 PDF export
   backup/             # Admin JSON/CSV export & logical backup archive
   storage/            # Attachment storage adapter (local disk, optional S3)
   taskrunner/         # Overdue ticket checker, session/token cleanup, IMAP trigger
-  web/templates/      # Go templ views & HTMX partials
+  web/
+    assets/           # input.css, compiled app.css, htmx.min.js, alpine.min.js (embed.FS)
+    templates/        # Go templ views & HTMX partials
 locales/
   en.json             # English MVP translation catalog (embedded via embed.FS)
 ```
@@ -60,10 +63,10 @@ locales/
 2. **Strict Customer Isolation (RBAC):** Customers can only view, search, reply to, and download attachments from their own tickets.
 3. **Immutable Audit History:** Every ticket creation, assignment, status, priority, type, or metadata change must append a row to `ticket_history`. History rows cannot be edited or deleted.
 4. **No Hardcoded IdP or Secrets:** All credentials, SMTP settings, and optional OIDC/LDAP configs come from environment variables (`.env.example`) or encrypted/admin-protected `settings`.
-5. **Security Baseline:** Hash passwords with `bcrypt` (cost >= 10) or `argon2id`; use `HttpOnly`, `SameSite=Lax`, and `Secure` (prod) session cookies; enforce CSRF protection and rate limiting on login/reset endpoints.
+5. **Security Baseline:** Hash passwords with `argon2id` (VPS-friendly memory parameters); use `HttpOnly`, `SameSite=Lax`, and `Secure` (prod) session cookies; enforce CSRF protection and rate limiting on login/reset endpoints.
 6. **1-Click SaaS Friendly:** Do **not** build a legacy web `/install` wizard. Bootstrap the app cleanly via `.env` + idempotent `migrate up` and `seed`.
 7. **Locked Conventions:**
-   - **Incremental Migrations:** Keep `[P1-02]` (`#6`) focused on core tables. Add feature-specific tables/columns in separate migrations within their own issues (`password_reset_tokens` in `#7`, `users.preferred_locale` in `#25`, `conversations`/`conversation_participants`/`messages` in `#26`, `api_tokens` in `#23`).
+   - **Incremental Migrations:** Keep `[P1-02]` (`#6`) focused on core tables. Add feature-specific tables/columns in separate `goose` migrations within their own issues (`password_reset_tokens` in `#7`, `users.preferred_locale` in `#25`, `conversations`/`conversation_participants`/`messages` in `#26`, `api_tokens` in `#23`).
    - **Ticket Number Format:** Plain numeric sequence from `ticket_uid_seq` without prefix (e.g., `1001` / `[#1001]` in email subjects for IMAP matching).
    - **REST API v1 Pagination:** Simple `page` and `limit` query parameters (e.g., `?page=1&limit=20`).
 
