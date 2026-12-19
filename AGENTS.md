@@ -83,3 +83,23 @@ Before marking any issue PR as complete:
 - [ ] No out-of-scope dependencies (Node.js runtime, MongoDB, Elasticsearch, Socket.IO, headless Chrome) were introduced.
 - [ ] Unit/integration tests pass for new logic (especially RBAC, customer isolation, and `ticket_notes` privacy).
 - [ ] Changes stay focused on the target issue without refactoring unrelated code.
+
+---
+
+## 7. Testing Strategy (Hybrid Test-First)
+
+Coding agents must follow a **hybrid Test-First** workflow so tests act as executable guardrails against regressions and spec drift:
+
+1. **Test-First (Mandatory before implementation):**
+   - Security, RBAC, and customer data isolation (especially `ticket_notes` never leaking to customers).
+   - Domain logic and state transitions (status/priority rules, immutable `ticket_history`).
+   - Database queries, migrations, and PostgreSQL FTS (`tsvector` + `pg_trgm`).
+   - HTTP/REST API v1 contracts (status codes, JSON shapes, session cookie flags, CSRF, rate limits).
+2. **Test-After (Smoke / Integration):**
+   - `templ` + HTMX + Tailwind UI layout checks (assert HTTP `200`, key markers, and embedded assets — avoid brittle CSS selector assertions early on).
+3. **Agent Rules for Tests:**
+   - Write failing tests (`red`) derived from the GitHub Issue Acceptance Criteria **before** implementing the feature (`green`).
+   - Do **not** weaken, delete, or skip existing test assertions just to make `go test` pass.
+   - Use table-driven tests (`t.Run(...)`) and standard Go testing (`testing`, `net/http/httptest`).
+   - Integration tests requiring PostgreSQL must read `DATABASE_URL` from the environment and clean up their own test data (transaction rollback or isolated test records).
+   - Run `go vet ./...` and `go test -race -count=1 ./...` before opening or updating any PR.
