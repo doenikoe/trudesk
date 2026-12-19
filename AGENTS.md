@@ -53,6 +53,7 @@ internal/
     templates/        # Go templ views & HTMX partials
 locales/
   en.json             # English MVP translation catalog (embedded via embed.FS)
+e2e/                  # Playwright E2E test suite (isolated from Go production binary)
 ```
 
 ---
@@ -87,26 +88,30 @@ Work sequentially through the 4 Epics and 23 sub-issues on GitHub (`doenikoe/tru
 
 Before marking any issue PR as complete:
 - [ ] Every Acceptance Criterion on the linked GitHub Issue is satisfied.
-- [ ] No out-of-scope dependencies (Node.js runtime, MongoDB, Elasticsearch, Socket.IO, headless Chrome) were introduced.
-- [ ] Unit/integration tests pass for new logic (especially RBAC, customer isolation, and `ticket_notes` privacy).
+- [ ] No out-of-scope dependencies (Node.js runtime, MongoDB, Elasticsearch, Socket.IO, headless Chrome) were introduced into the Go binary or production Docker image.
+- [ ] Unit, integration, and applicable E2E tests pass (especially RBAC, customer isolation, and `ticket_notes` privacy).
 - [ ] Changes stay focused on the target issue without refactoring unrelated code.
 
 ---
 
-## 7. Testing Strategy (Hybrid Test-First)
+## 7. Testing Strategy (Hybrid Test-First, Integration & Automated E2E)
 
-Coding agents must follow a **hybrid Test-First** workflow so tests act as executable guardrails against regressions and spec drift:
+Because this is an open-source project, manual UAT (`UAT-01` through `UAT-12`) is kept as **traceability IDs** mapped to automated test suites in CI rather than a manual QA sign-off process.
 
-1. **Test-First (Mandatory before implementation):**
-   - Security, RBAC, and customer data isolation (especially `ticket_notes` never leaking to customers).
-   - Domain logic and state transitions (status/priority rules, immutable `ticket_history`).
-   - Database queries, migrations, and PostgreSQL FTS (`tsvector` + `pg_trgm`).
-   - HTTP/REST API v1 contracts (status codes, JSON shapes, session cookie flags, CSRF, rate limits).
-2. **Test-After (Smoke / Integration):**
-   - `templ` + HTMX + Tailwind UI layout checks (assert HTTP `200`, key markers, and embedded assets — avoid brittle CSS selector assertions early on).
-3. **Agent Rules for Tests:**
-   - Write failing tests (`red`) derived from the GitHub Issue Acceptance Criteria **before** implementing the feature (`green`).
-   - Do **not** weaken, delete, or skip existing test assertions just to make `go test` pass.
-   - Use table-driven tests (`t.Run(...)`) and standard Go testing (`testing`, `net/http/httptest`).
-   - Integration tests requiring PostgreSQL must read `DATABASE_URL` from the environment and clean up their own test data (transaction rollback or isolated test records).
-   - Run `go vet ./...` and `go test -race -count=1 ./...` before opening or updating any PR.
+### 7.1 Test Pyramid & Responsibilities
+
+| Layer | Approach | Scope & Tooling |
+| :--- | :--- | :--- |
+| **Unit Tests** | **Test-First (Mandatory)** | Domain logic, state transitions, validation, `argon2id` hashing, config loading (`testing`, table-driven `t.Run`). |
+| **Integration Tests** | **Test-First (Mandatory)** | PostgreSQL 16 (`pgx`/`sqlc`), `goose` `up`/`down`/idempotent seed, RBAC & hard isolation of `ticket_notes`, FTS (`tsvector` + `pg_trgm`), HTTP/REST API v1 contracts (`net/http/httptest`), SSE lifecycle & concurrency (`-race`), task runner shutdown, **Mailpit** for outbound SMTP, unreachable-port failure handling, in-memory stub/mock for inbound IMAP & OIDC (`httptest.Server`). |
+| **E2E Browser Tests** | **Test-After (Core Flows)** | **Playwright** in isolated `e2e/` directory (kept out of the Go production image). Use **Page Object Model** and **resilient locators** (`getByRole`, `getByLabel`, `data-testid`) covering key user journeys (`UAT-01`–`UAT-11` happy paths, HTMX swaps, Mailpit verification for password reset & email alerts). |
+| **Manual Release Smoke Check** | Minimal (1x per release) | Visual inspection of `maroto` v2 PDF layout (`UAT-09`), fresh `docker compose up -d` quickstart verification against `README.md`, and optional real IdP/SMTP interoperability checks (`UAT-12`). |
+
+### 7.2 Mandatory Agent Rules for Tests
+
+- **Red → Green:** Write failing unit/integration tests derived from the GitHub Issue Acceptance Criteria **before** implementing the feature.
+- **No Test Weakening:** Do **not** delete, skip, or weaken existing test assertions just to make `go test` or Playwright pass.
+- **Isolation & Cleanup:** Integration tests requiring PostgreSQL must read `DATABASE_URL` from the environment and clean up their own test data (transaction rollback or isolated test records).
+- **Email & Auth Determinism:** Use **Mailpit** (REST API check) for SMTP tests and local mock HTTP servers (`httptest.Server`) for OIDC/SSO tests—never rely on external internet services or third-party mailboxes in CI.
+- **Pre-PR Verification:** Always run `go vet ./...` and `go test -race -count=1 ./...` before opening or updating any PR.
+- **Production Purity:** Keep Playwright dependencies isolated inside `e2e/` (or a separate CI job) so the root repo and production Docker image remain free of Node.js runtime dependencies.
