@@ -88,6 +88,18 @@ e2e/                  # Playwright E2E test suite (isolated from Go production b
 - **HTMX CSRF & Validation Errors:** Accept CSRF tokens from the `X-CSRF-Token` header (`hx-headers`), and return `422 Unprocessable Entity` with HTML error fragments for validation failures (with `htmx:beforeSwap` handling).
 - **Version Pinning:** Pin exact versions for `go`, `templ`, `sqlc`, `goose`, and the Tailwind Standalone CLI in `Makefile` / `Dockerfile` for reproducible local and CI builds.
 
+### Security Audit Baseline
+
+- **Session & Reset Tokens (`#7`):** Store password reset tokens as **SHA-256 hashes** (never plaintext); rotate session ID on login and revoke all active sessions for the user on password reset/change. Return generic errors and uniform responses to prevent user enumeration.
+- **OIDC & LDAP Hardening (`#9`):** Require `state`, `nonce`, and **PKCE (`S256`)** for OIDC; verify `email_verified == true` before matching email (prefer `sub`). Escape LDAP filters with `ldap.EscapeFilter` and enforce encrypted connections (**LDAPS/StartTLS**).
+- **Trusted Proxy Rate Limiting (`#7`, `#23`):** Support `TRUSTED_PROXIES` config; only trust forwarded IP headers (`X-Forwarded-For` / `X-Real-IP`) from explicitly trusted proxies to prevent rate-limit bypass.
+- **IMAP Loop Prevention (`#22`):** Ignore emails with `Auto-Submitted` (other than `no`), `Precedence: bulk/junk/list`, or sender matching the configured support address.
+- **Safe Backup & CSV Export (`#27`):** Neutralize spreadsheet formulas (prefix `'`) for cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r`; stream CSV/JSON/ZIP responses to avoid memory DoS.
+- **Crypto & TLS Hygiene (`#10`, `#22`):** Generate a fresh random 96-bit nonce per AES-256-GCM encryption with a version prefix (`v1:<base64>`); fail-fast at startup if `APP_ENCRYPTION_KEY` is not 32 bytes. Never use `InsecureSkipVerify: true` for SMTP, IMAP, OIDC, or LDAP.
+- **Email & Storage Safety (`#15`, `#18`):** Strip `\r`/`\n` from user-controlled email headers (subject, sender name). Wrap uploads with `http.MaxBytesReader`, verify resolved storage paths remain inside `STORAGE_LOCAL_PATH` (reject symlinks/path traversal), and keep uploads outside public static directories.
+- **API Tokens (`#23`):** Use a clear prefix (e.g., `td_`), store SHA-256 hashes only, display plaintext once on creation, compare hashes with `crypto/subtle.ConstantTimeCompare`, and apply rate limiting on `/api/v1/`.
+- **HTTP Headers, Container & Logs (`#5`, `#21`):** Set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy` (`self`, compatible with Alpine.js), and `Strict-Transport-Security` in HTTPS production. Run the Go container as a **non-root user** with pinned base image versions. Never log passwords, session cookies, reset/API tokens, `Authorization` headers, `APP_ENCRYPTION_KEY`, or full database DSNs in `log/slog`.
+
 ---
 
 ## 5. Backlog & Execution Order
