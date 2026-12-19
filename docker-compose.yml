@@ -1,51 +1,42 @@
-version: '2.1'
 services:
-  trudesk:
-    image: polonel/trudesk:1
-    restart: always
-    ports:
-      - "8118:8118"
-    dns:
-      - "1.1.1.1"
-      - "8.8.8.8"
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      NODE_ENV: production
-      TRUDESK_DOCKER: "true"
-      TD_MONGODB_SERVER: mongo
-      TD_MONGODB_DATABASE: trudesk
-      USE_XFORWARDIP: "true"
-    volumes:
-      - trudesk_uploads:/usr/src/trudesk/public/uploads
-      - trudesk_backups:/usr/src/trudesk/backups
-  mongo:
-    image: mongo:5.0-focal
-    restart: always
+      POSTGRES_USER: ${POSTGRES_USER:-trudesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trudesk_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-trudesk}
     ports:
-      - "27017:27017"
+      - "5432:5432"
     volumes:
-      - mongo:/var/lib/mongo
-      - mongo_data:/data/db:rw
-  elasticsearch:
-    image: elasticsearch:8.0.0
-    restart: always
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trudesk} -d ${POSTGRES_DB:-trudesk}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      - xpack.security.enabled=false
-      - xpack.security.http.ssl.enabled=false
-      - discovery.type=single-node
-      - bootstrap.memory_lock=true
-    mem_limit: 1073741824
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
+      PORT: "8080"
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgres://${POSTGRES_USER:-trudesk}:${POSTGRES_PASSWORD:-trudesk_dev_password}@postgres:5432/${POSTGRES_DB:-trudesk}?sslmode=disable
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      STORAGE_LOCAL_PATH: /app/data/uploads
     ports:
-      - "9200:9200"
-      - "9300:9300"
+      - "${PORT:-8080}:8080"
     volumes:
-      - elasticsearch:/usr/share/elasticsearch/data
+      - uploads:/app/data/uploads
+
 volumes:
-  trudesk_uploads:
-  trudesk_backups:
-  mongo:
-  mongo_data:
-  elasticsearch:
+  pgdata:
+  uploads:

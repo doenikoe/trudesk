@@ -1,0 +1,75 @@
+name: Codegen (templ + Tailwind + go mod tidy)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feat/**'
+    paths:
+      - 'go.mod'
+      - 'internal/web/templates/**/*.templ'
+      - 'internal/web/assets/input.css'
+      - '.github/workflows/codegen.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  codegen:
+    name: Generate assets, templ & go.sum
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      TEMPL_VERSION: v0.3.833
+      TAILWIND_VERSION: v4.0.9
+      HTMX_VERSION: 2.0.4
+      ALPINE_VERSION: 3.14.8
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download vendored JS assets (if missing)
+        run: |
+          mkdir -p internal/web/assets
+          if [ ! -f internal/web/assets/htmx.min.js ]; then
+            curl -fsSL "https://unpkg.com/htmx.org@${HTMX_VERSION}/dist/htmx.min.js" -o internal/web/assets/htmx.min.js
+          fi
+          if [ ! -f internal/web/assets/alpine.min.js ]; then
+            curl -fsSL "https://unpkg.com/alpinejs@${ALPINE_VERSION}/dist/cdn.min.js" -o internal/web/assets/alpine.min.js
+          fi
+
+      - name: Download Tailwind Standalone CLI and build CSS
+        run: |
+          curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-x64" -o /usr/local/bin/tailwindcss
+          chmod +x /usr/local/bin/tailwindcss
+          tailwindcss -i internal/web/assets/input.css -o internal/web/assets/app.css --minify
+
+      - name: Install templ CLI and generate Go templates
+        run: |
+          go install "github.com/a-h/templ/cmd/templ@${TEMPL_VERSION}"
+          templ generate
+
+      - name: Run go mod tidy
+        run: go mod tidy
+
+      - name: Commit generated files if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add go.mod go.sum internal/web/assets/app.css internal/web/assets/htmx.min.js internal/web/assets/alpine.min.js 'internal/web/templates/*_templ.go'
+          if git diff --cached --quiet; then
+            echo "No generated changes to commit."
+          else
+            git commit -m "chore(codegen): generate templ, tailwind css, vendored assets, and go.sum"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
