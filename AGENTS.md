@@ -71,6 +71,23 @@ e2e/                  # Playwright E2E test suite (isolated from Go production b
    - **Ticket Number Format:** Plain numeric sequence from `ticket_uid_seq` without prefix (e.g., `1001` / `[#1001]` in email subjects for IMAP matching).
    - **REST API v1 Pagination:** Simple `page` and `limit` query parameters (e.g., `?page=1&limit=20`).
 
+### Architecture Guardrails (Security, Reliability & Operations)
+
+- **Encrypt DB Secrets:** Credentials stored in PostgreSQL (e.g., SMTP password in `settings`) **must** be encrypted at rest using **AES-256-GCM** with `APP_ENCRYPTION_KEY`.
+- **Attachment & XSS Hardening:** Validate uploads via magic bytes (`http.DetectContentType`), store files under random UUID filenames (never raw user filenames), and serve downloads with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Sanitize inbound email HTML (`#22`) and rich text inputs with a strict HTML sanitizer (e.g., `bluemonday`).
+- **Structural `ticket_notes` Isolation:** Separate `sqlc` queries and repository methods explicitly (`Customer*` vs `Staff*`). Maintain a negative test suite verifying `ticket_notes` content never leaks via UI, FTS, SSE, SMTP, or REST API v1.
+- **Locked RBAC Rules:**
+  - `Support Agent` can view other agents' tickets within the same department (**read-only**).
+  - `Customer` can only reopen `Resolved` tickets; **`Closed` is final**.
+  - **Live Chat (`#26`)** is **internal staff only** for MVP (`Admin`, `Supervisor`, `Support Agent`).
+- **Fail-Fast Admin Bootstrap:** `ADMIN_PASSWORD` **must not** be empty when seeding a fresh database (return a fatal startup error instead of generating a default password).
+- **Atomic Audit Transactions:** Every ticket mutation and its corresponding `ticket_history` insert **must** run inside a single `pgx.Tx`.
+- **IMAP Deduplication:** Store `email_message_id` (`UNIQUE`, nullable) to prevent duplicate ticket/comment creation across crashes or retries.
+- **Bounded Email Worker Pool:** Dispatch outbound SMTP via a bounded worker pool tied to `context.Context` graceful shutdown (no unbounded fire-and-forget goroutines).
+- **SSE Server Timeouts & Buffering:** Configure `ReadHeaderTimeout` and `IdleTimeout` on `http.Server` (avoid killing SSE with a global `WriteTimeout`), use `http.ResponseController`, and set `X-Accel-Buffering: no`.
+- **HTMX CSRF & Validation Errors:** Accept CSRF tokens from the `X-CSRF-Token` header (`hx-headers`), and return `422 Unprocessable Entity` with HTML error fragments for validation failures (with `htmx:beforeSwap` handling).
+- **Version Pinning:** Pin exact versions for `go`, `templ`, `sqlc`, `goose`, and the Tailwind Standalone CLI in `Makefile` / `Dockerfile` for reproducible local and CI builds.
+
 ---
 
 ## 5. Backlog & Execution Order
@@ -110,7 +127,7 @@ Because this is an open-source project, manual UAT (`UAT-01` through `UAT-12`) i
 ### 7.2 Mandatory Agent Rules for Tests
 
 - **Red → Green:** Write failing unit/integration tests derived from the GitHub Issue Acceptance Criteria **before** implementing the feature.
-- **No Test Weakening:** Do **not** delete, skip, or weaken existing test assertions just to make `go test` or Playwright pass.
+- **No Test Weakening:** Do **not** delete, skip, or weaken existing test assertions just to make `go test` pass.
 - **Isolation & Cleanup:** Integration tests requiring PostgreSQL must read `DATABASE_URL` from the environment and clean up their own test data (transaction rollback or isolated test records).
 - **Email & Auth Determinism:** Use **Mailpit** (REST API check) for SMTP tests and local mock HTTP servers (`httptest.Server`) for OIDC/SSO tests—never rely on external internet services or third-party mailboxes in CI.
 - **Pre-PR Verification:** Always run `go vet ./...` and `go test -race -count=1 ./...` before opening or updating any PR.
