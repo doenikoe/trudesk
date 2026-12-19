@@ -1,0 +1,76 @@
+name: CI (Go Port)
+
+on:
+  push:
+    branches: [development]
+  pull_request:
+    branches: [development]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Vet, Test & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: trudesk
+          POSTGRES_PASSWORD: trudesk_test_password
+          POSTGRES_DB: trudesk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U trudesk -d trudesk_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DATABASE_URL: postgres://trudesk:trudesk_test_password@localhost:5432/trudesk_test?sslmode=disable
+      APP_ENV: test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for Go module
+        id: check_go
+        run: |
+          if [ -f "go.mod" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "go.mod not found yet — skipping Go checks until [P1-01] initializes the module."
+          fi
+
+      - name: Set up Go
+        if: steps.check_go.outputs.exists == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        if: steps.check_go.outputs.exists == 'true'
+        run: go mod download
+
+      - name: Run go vet
+        if: steps.check_go.outputs.exists == 'true'
+        run: go vet ./...
+
+      - name: Run tests
+        if: steps.check_go.outputs.exists == 'true'
+        run: go test -v -race -count=1 ./...
+
+      - name: Build server binary
+        if: steps.check_go.outputs.exists == 'true'
+        run: |
+          if [ -d "./cmd/server" ]; then
+            go build -o /tmp/trudesk-server ./cmd/server
+          else
+            go build ./...
+          fi
