@@ -62,6 +62,10 @@ locales/
 4. **No Hardcoded IdP or Secrets:** All credentials, SMTP settings, and optional OIDC/LDAP configs come from environment variables (`.env.example`) or encrypted/admin-protected `settings`.
 5. **Security Baseline:** Hash passwords with `bcrypt` (cost >= 10) or `argon2id`; use `HttpOnly`, `SameSite=Lax`, and `Secure` (prod) session cookies; enforce CSRF protection and rate limiting on login/reset endpoints.
 6. **1-Click SaaS Friendly:** Do **not** build a legacy web `/install` wizard. Bootstrap the app cleanly via `.env` + idempotent `migrate up` and `seed`.
+7. **Locked Conventions:**
+   - **Incremental Migrations:** Keep `[P1-02]` (`#6`) focused on core tables. Add feature-specific tables/columns in separate migrations within their own issues (`password_reset_tokens` in `#7`, `users.preferred_locale` in `#25`, `conversations`/`conversation_participants`/`messages` in `#26`, `api_tokens` in `#23`).
+   - **Ticket Number Format:** Plain numeric sequence from `ticket_uid_seq` without prefix (e.g., `1001` / `[#1001]` in email subjects for IMAP matching).
+   - **REST API v1 Pagination:** Simple `page` and `limit` query parameters (e.g., `?page=1&limit=20`).
 
 ---
 
