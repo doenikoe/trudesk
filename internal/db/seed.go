@@ -121,7 +121,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, opts SeedOptions) error {
 		}
 	}
 
-	// 5. Initial Admin User (idempotent)
+	// 5. Initial Admin User (idempotent across both email and username unique constraints)
 	passwordHash, err := HashPassword(opts.AdminPassword)
 	if err != nil {
 		return err
@@ -131,7 +131,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, opts SeedOptions) error {
 		SELECT $1, 'admin', 'System Administrator', $2, r.id, TRUE
 		FROM roles r
 		WHERE r.normalized = 'admin'
-		ON CONFLICT (email) DO NOTHING
+		ON CONFLICT DO NOTHING
 	`, adminEmail, passwordHash); err != nil {
 		return fmt.Errorf("seed admin user: %w", err)
 	}
