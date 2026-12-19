@@ -149,7 +149,7 @@ func TestLocalAuthSessionsAndResetIntegration(t *testing.T) {
 		t.Fatalf("MigrateUp failed: %v", err)
 	}
 	if err := db.Seed(ctx, pool, db.SeedOptions{
-		AdminEmail:    "auth-test-admin@example.com",
+		AdminEmail:    "admin@example.com",
 		AdminPassword: "InitialPassword!123",
 	}); err != nil {
 		t.Fatalf("Seed failed: %v", err)
