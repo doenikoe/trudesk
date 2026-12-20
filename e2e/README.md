@@ -21,6 +21,24 @@ npx playwright install chromium
 npm test
 ```
 
+## Optional OIDC / LDAP Verification (`UAT-12`)
+
+The `tests/sso-optional.spec.ts` spec runs safely in non-SSO environments (asserting that only local login is shown when `AUTH_OIDC_ENABLED=false` and `AUTH_LDAP_ENABLED=false`).
+
+To verify against a real external Identity Provider such as **Casdoor** or **Keycloak**:
+
+```bash
+AUTH_OIDC_ENABLED=true \
+OIDC_PROVIDER_NAME="Casdoor" \
+OIDC_ISSUER_URL="https://sso.example.com" \
+OIDC_CLIENT_ID="<client-id>" \
+OIDC_CLIENT_SECRET="<client-secret>" \
+OIDC_REDIRECT_URL="http://127.0.0.1:8080/auth/oidc/callback" \
+npx playwright test tests/sso-optional.spec.ts
+```
+
+Note: RBAC roles and `is_active` enforcement remain strictly managed in PostgreSQL. A deactivated local user (`is_active = false`) is rejected even after valid OIDC authentication.
+
 ## Locator Guidelines
 
 Always prefer resilient Playwright locators:
