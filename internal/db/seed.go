@@ -55,25 +55,26 @@ func Seed(ctx context.Context, pool *pgxpool.Pool, opts SeedOptions) error {
 		}
 	}
 
-	// 2. Default Ticket Statuses
+	// 2. Default Ticket Statuses (including is_resolved for Resolved)
 	statuses := []struct {
-		name      string
-		color     string
-		sortOrder int
-		isClosed  bool
-		isDefault bool
+		name       string
+		color      string
+		sortOrder  int
+		isResolved bool
+		isClosed   bool
+		isDefault  bool
 	}{
-		{"Open", "#2563eb", 1, false, true},
-		{"Pending", "#d97706", 2, false, false},
-		{"Resolved", "#16a34a", 3, false, false},
-		{"Closed", "#64748b", 4, true, false},
+		{"Open", "#2563eb", 1, false, false, true},
+		{"Pending", "#d97706", 2, false, false, false},
+		{"Resolved", "#16a34a", 3, true, false, false},
+		{"Closed", "#64748b", 4, false, true, false},
 	}
 	for _, s := range statuses {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO ticket_statuses (name, html_color, sort_order, is_closed, is_default)
-			VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (name) DO NOTHING
-		`, s.name, s.color, s.sortOrder, s.isClosed, s.isDefault); err != nil {
+			INSERT INTO ticket_statuses (name, html_color, sort_order, is_resolved, is_closed, is_default)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (name) DO UPDATE SET is_resolved = EXCLUDED.is_resolved
+		`, s.name, s.color, s.sortOrder, s.isResolved, s.isClosed, s.isDefault); err != nil {
 			return fmt.Errorf("seed status %s: %w", s.name, err)
 		}
 	}
