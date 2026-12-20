@@ -1,66 +1,53 @@
-<h1 align="center">
-<a href="http://trudesk.io"><img src="http://trudesk.io/TD_Black.png" width="500" /></a>
-<br />Community Edition
-</h1>
-<p align="center">
-<a href="https://app.codacy.com/gh/polonel/trudesk/dashboard"><img alt="Codacy grade" src="https://img.shields.io/codacy/grade/3228c30aa1d14530ba25a04948985079?style=flat-square"></a>
-<a href="https://standardjs.com"><img src="https://img.shields.io/badge/code_style-standard-brightgreen.svg?style=flat-square" /></a>
-<a href="https://app.circleci.com/pipelines/github/polonel/trudesk"><img src="https://img.shields.io/circleci/token/ad7d2d066a75685a15c8e2fd08bd75e53b18fbb7/project/github/polonel/trudesk/master.svg?style=flat-square" /></a>
-<a href="https://forum.trudesk.io"><img src="https://img.shields.io/discourse/https/forum.trudesk.io/topics.svg?style=flat-square" /></a>
-<a title="Crowdin" target="_blank" href="https://crowdin.com/project/trudesk"><img src="https://d322cqt584bo4o.cloudfront.net/trudesk/localized.svg?style=flat-square"></a>
-<a href="https://github.com/polonel/trudesk/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-APACHE%202-green.svg?style=flat-square" /></a>
-<a href="https://github.com/polonel/trudesk/releases"><img src="https://img.shields.io/github/release/polonel/trudesk.svg?style=flat-square" /></a>
-<a href="https://docs.trudesk.io/v1.2"><img src="https://img.shields.io/badge/documentation-click%20to%20read-blue.svg?style=flat-square" /></a>
-<br />
-<sub>© 2014-2023, Trudesk, Inc. (<b><a href="https://trudesk.io">@trudesk</a></b>).</sub>
-</p>
-<br />
+# Trudesk Go
 
-### Open Source Help Desk - Simply Organized.
-Quickly resolve issues & task with an easy-to-use solution. Built with one goal in mind, to keep work loads organized and simple. **This is the source for Trudesk Community Edition. For the more comprehensive, cloud-hosted version, please see Trudesk Cloud at <a href="http://trudesk.io">Trudesk.io</a>.**
+A lightweight, self-contained open-source help desk and ticketing system built with **Go 1.23+**, **chi**, **templ**, **HTMX**, **Alpine.js**, **Tailwind CSS**, and **PostgreSQL 16**.
 
-<p align="center">
-    <img src="https://trudesk.io/images/hero-td-right.png" />
-</p>
+## Features
 
-#### Deploy Trudesk Anywhere
-**Trudesk** is built with <a href="https://nodejs.org">nodejs</a> and <a href="https://mongodb.org">mongodb</a> and can run on any cloud provider, docker, bare-metal, or even a raspberry pi.
-Take it for a spin on Ubuntu 20.04 with a one liner - <br />`curl -L -s https://storage.trudesk.io/install/ubuntu-1.2.sh | sudo bash`
+- **Core Ticketing (`internal/ticket`):** Sequential plain numeric ticket IDs (`#1001` via `ticket_uid_seq`), metadata/tags, assignment (`assignee_id`, `team_id`, `department_id`), immutable audit history (`ticket_history`), lifecycle transitions (`Open` -> `Pending` -> `Resolved` -> `Closed`), attachments with MIME sniffing & size limits, and ticket templates.
+- **Hard Privacy & RBAC Isolation (`internal/auth`, `internal/org`):** Separate `ticket_comments` (public) and `ticket_notes` (internal staff-only) tables, strict customer isolation (`UAT-04`), server-side SHA-256 sessions, `argon2id` password hashing, CSRF double-submit cookie protection, and trusted-proxy rate limiting.
+- **Optional SSO (`internal/auth/oidc.go`, `internal/auth/ldap.go`):** Pluggable Generic OIDC and LDAP adapters toggled purely via environment variables while keeping RBAC strictly in PostgreSQL.
+- **Full-Text Search (`internal/ticket/search.go`):** Native PostgreSQL `tsvector` + `pg_trgm` GIN indexes with multi-criteria filters and pagination (no Elasticsearch required).
+- **Real-Time & Email (`internal/realtime`, `internal/notify`, `internal/inbound`):** Per-user Server-Sent Events (SSE) hub, persistent notification center, async multipart SMTP dispatcher with header sanitization, and IMAP inbound email-to-ticket polling.
+- **Direct Messages (`internal/chat`):** Isolated 1-on-1 conversations with unread counters and real-time hooks.
+- **Admin, Reporting & Backups (`internal/settings`, `internal/report`, `internal/notice`, `internal/backup`):** Master data CRUD, JSONB system/SMTP settings, live summary dashboard with lightweight pure-Go PDF 1.4 export, scheduled internal notices, and Admin-only JSON/CSV/ZIP backup archives.
+- **Background Task Runner (`internal/taskrunner`):** Pure-Go ticker scheduler for overdue ticket flagging, expired session/token cleanup, and optional IMAP polling.
+- **REST API v1 (`internal/api`):** SHA-256 hashed personal access tokens (`Authorization: Bearer <token>` or `accesstoken`), simple `?page=1&limit=20` pagination, and RBAC parity.
+- **i18n Foundation (`internal/i18n`):** Embedded JSON catalog (`en` MVP) with precedence-based locale middleware.
 
-#### Requirements
-- NodeJS 16+
-- MongoDB 5.0+
-- Elasticsearch 8 (optional to enable search)
+## Quickstart
 
-### Documentation
-Online documentation: [https://docs.trudesk.io/v1.2](https://docs.trudesk.io/v1.2)
+```bash
+cp .env.example .env
+# Edit .env with your PostgreSQL URL, ADMIN_EMAIL, and a strong ADMIN_PASSWORD
+docker compose up -d
+```
 
-### Contributing
-If you like what you see here, and want to help support the work being done, you could:
-+ Report Bugs
-+ Request/Implement Features
-+ Refactor Codebase
-+ Help Write Documentation
+To run migrations and seed the database manually:
 
-### Sponsors
-Just a few who have made the project possible.
-<br />
-<a href="https://www.browserstack.com"><img src="https://files.trudesk.io/browserstack-logo-600x315.png" width="115" /></a>
+```bash
+go run ./cmd/server migrate up
+go run ./cmd/server seed
+go run ./cmd/server
+```
 
-Trudesk is tested with confidence using [BrowserStack](https://browserstack.com).
+## Documentation
 
-### License
+- [Deployment Guide](docs/Deployment-Guide.md)
+- [User Manual Quickstart](docs/User-Manual-Quickstart.md)
+- [REST API v1](docs/api-v1.md)
+- [Backup & Restore](docs/backup-restore.md)
+- [Release Gate Checklist](docs/Release-Checklist.md)
 
-    Copyright 2014-2023 Trudesk, Inc.
-    
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
-    
-    http://www.apache.org/licenses/LICENSE-2.0
-    
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
+## Testing
+
+```bash
+go vet ./...
+DATABASE_URL="postgres://postgres:postgres@localhost:5432/trudesk_test?sslmode=disable" \
+  go test -p 1 -v -race -count=1 ./...
+go build ./cmd/server
+```
+
+## License
+
+Licensed under the terms in [LICENSE](LICENSE).
