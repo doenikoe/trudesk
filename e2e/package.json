@@ -1,0 +1,16 @@
+{
+  "name": "trudesk-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Playwright + Mailpit E2E test suite for Trudesk Go",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^22.10.0"
+  }
+}
